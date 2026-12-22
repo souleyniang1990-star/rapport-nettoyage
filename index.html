@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rapport Vocal - Propreté</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; text-align: center; padding: 20px; background: #eef2f5; margin: 0; }
+        .card { background: white; max-width: 400px; margin: 20px auto; padding: 25px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+        h2 { margin-top: 0; color: #1a202c; }
+        p { color: #4a5568; font-size: 15px; }
+        .btn { width: 100%; padding: 22px; font-size: 20px; border: none; border-radius: 14px; color: white; cursor: pointer; margin: 12px 0; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        #btnRecord { background: #0066cc; }
+        #btnRecord.recording { background: #e53e3e; animation: pulse 1.2s infinite; }
+        #btnWhatsApp { background: #25D366; display: none; }
+        #status { font-weight: bold; color: #2d3748; min-height: 24px; }
+        #rapportBox { background: #f7fafc; border: 1px solid #cbd5e0; padding: 15px; border-radius: 10px; text-align: left; white-space: pre-wrap; margin-top: 15px; font-size: 14px; line-height: 1.5; display: none; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>🎙️ Rapport Terrain (Wolof)</h2>
+        <p>1. Donnez votre <b>nom</b> et le <b>client</b>.<br>2. Expliquez le travail fait et les besoins.</p>
+        
+        <button id="btnRecord" class="btn">🎤 APPUYER POUR PARLER</button>
+        <p id="status"></p>
+        
+        <div id="rapportBox"></div>
+        <button id="btnWhatsApp" class="btn">📲 ENVOYER AU BUREAU (WhatsApp)</button>
+    </div>
+
+    <script>
+        // REMPLACEZ PAR VOTRE NUMERO WHATSAPP (sans le +)
+        const NUMERO_BUREAU = "22233806848"; 
+
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+        const btnRecord = document.getElementById('btnRecord');
+        const status = document.getElementById('status');
+        const rapportBox = document.getElementById('rapportBox');
+        const btnWhatsApp = document.getElementById('btnWhatsApp');
+
+        btnRecord.onclick = async () => {
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = envoyerAudio;
+                    mediaRecorder.start();
+                    
+                    isRecording = true;
+                    btnRecord.innerHTML = "⏹️ TERMINER L'ENREGISTREMENT";
+                    btnRecord.classList.add("recording");
+                    status.textContent = "🔴 Enregistrement en cours... Parlez en wolof.";
+                    rapportBox.style.display = "none";
+                    btnWhatsApp.style.display = "none";
+                } catch (err) {
+                    status.textContent = "❌ Veuillez autoriser le micro sur le téléphone.";
+                }
+            } else {
+                mediaRecorder.stop();
+                isRecording = false;
+                btnRecord.innerHTML = "🎤 APPUYER POUR PARLER";
+                btnRecord.classList.remove("recording");
+                status.textContent = "⏳ Traduction et rédaction du rapport...";
+            }
+        };
+
+        async function envoyerAudio() {
+            const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+            const formData = new FormData();
+            formData.append("audio", audioBlob, "note.webm");
+
+            try {
+                const response = await fetch("/generer-rapport", { method: "POST", body: formData });
+                const data = await response.json();
+                
+                status.textContent = "✅ Rapport prêt ! Cliquez sur le bouton vert :";
+                rapportBox.textContent = data.rapport;
+                rapportBox.style.display = "block";
+                btnWhatsApp.style.display = "flex";
+                
+                btnWhatsApp.onclick = () => {
+                    const url = `https://wa.me/${NUMERO_BUREAU}?text=${encodeURIComponent(data.rapport)}`;
+                    window.open(url, "_blank");
+                };
+            } catch (err) {
+                status.textContent = "❌ Erreur de connexion. Réessayez.";
+            }
+        }
+    </script>
+</body>
+</html>
