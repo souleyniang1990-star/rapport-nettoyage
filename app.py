@@ -49,7 +49,7 @@ async def generer_rapport(audio: UploadFile = File(...)):
     try:
         fichier_ia = client.files.upload(file=tmp_path)
         reponse = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=[fichier_ia, PROMPT_METIER]
         )
         return {"rapport": reponse.text}
