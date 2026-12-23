@@ -1,4 +1,5 @@
 import os
+import time
 import tempfile
 import requests
 from fastapi import FastAPI, UploadFile, File
@@ -11,10 +12,14 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 PROMPT_METIER = """
 Tu es l'assistant opérationnel d'une société de nettoyage professionnel.
-Écoute attentivement cette note vocale (qui peut être en wolof, en pulaar/peul, en français, en hassaniya/arabe courant, ou un mélange de ces langues).
-Comprends le contexte terrain et rédige un rapport d'intervention clair, professionnel et bien structuré en français.
+Écoute très attentivement cette note vocale (qui peut être en wolof, en pulaar/peul, en hassaniya/arabe dialectal, en français, ou un mélange).
+Ne laisse aucun vide : déduis le sens complet à partir du contexte de la propreté et du terrain.
 
-Utilise impérativement ce format :
+Repères lexicaux utiles pour t'aider à comprendre l'audio :
+- Pulaar : "wuppude / laɓɓinde" (nettoyer/laver), "ɓuuɓde / fittude" (balayer), "gollal gasii" (travail terminé), "caɗeele" (problème), "saabu / ndiyam" (savon/eau).
+- Hassaniya : "tanzif / ghsil" (nettoyage/lavage), "kens" (balayage), "kamel / khalas" (terminé), "mouchkila" (problème), "saboun / javel" (savon/javel).
+
+Rédige un rapport d'intervention clair, précis et bien structuré en français selon ce format :
 
 📋 RAPPORT DE SUPERVISION – NETTOYAGE
 • Superviseur : [Nom si mentionné, sinon "Non précisé"]
@@ -22,18 +27,18 @@ Utilise impérativement ce format :
 • État de la prestation : [Conforme ✅ / Problème signalé ⚠️ / En cours ⏳]
 
 1. Travaux effectués :
-- [Liste à puces des tâches réalisées : balayage, lavage, vitrerie, désinfection, etc.]
+- [Liste à puces détaillée des tâches réalisées]
 
 2. Anomalies ou incidents signalés :
-- [Problèmes constatés, retards, casse, ou "Aucune anomalie"]
+- [Problèmes constatés ou "Aucune anomalie"]
 
 3. Besoins en matériel / produits :
 - [Produits manquants, matériel défectueux, ou "Rien à signaler"]
 
 4. Actions / Recommandations :
-- [Ce qu'il faut faire pour la suite]
+- [Suite à donner]
 
-Règles : Sois concis, utilise un vocabulaire professionnel de la propreté et corrige les hésitations orales.
+Règles : Si un mot est hésitant, appuie-toi sur la logique métier du nettoyage pour restituer l'information fidèlement en français.
 """
 
 @app.get("/", response_class=HTMLResponse)
@@ -49,10 +54,20 @@ async def generer_rapport(audio: UploadFile = File(...)):
 
     try:
         fichier_ia = client.files.upload(file=tmp_path)
-        reponse = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=[fichier_ia, PROMPT_METIER]
-        )
+        
+        reponse = None
+        for tentative in range(3):
+            try:
+                reponse = client.models.generate_content(
+                    model="gemini-3.5-flash",
+                    contents=[fichier_ia, PROMPT_METIER]
+                )
+                break
+            except Exception as err:
+                if "503" in str(err) and tentative < 2:
+                    time.sleep(2)
+                else:
+                    raise err
 
         sheet_url = os.environ.get("GOOGLE_SHEET_URL")
         if sheet_url:
