@@ -1,10 +1,10 @@
 import os
 import time
-import tempfile
 import requests
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import HTMLResponse
 from google import genai
+from google.genai import types
 
 app = FastAPI()
 
@@ -12,7 +12,7 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 PROMPT_METIER = """
 Tu es l'assistant opérationnel d'une société de nettoyage professionnel.
-Écoute très attentivement cette note vocale (qui peut être en wolof, en pulaar/peul, en hassaniya/arabe dialectal, en français, ou un mélange).
+Écoute très attentivement cette note vocale (qui peut être en wolof, en pulaar/peul, en français, en hassaniya/arabe dialectal, ou un mélange).
 Ne laisse aucun vide : déduis le sens complet à partir du contexte de la propreté et du terrain.
 
 Repères lexicaux utiles pour t'aider à comprendre l'audio :
@@ -48,28 +48,21 @@ async def interface():
 
 @app.post("/generer-rapport")
 async def generer_rapport(audio: UploadFile = File(...)):
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".webm") as tmp:
-        tmp.write(await audio.read())
-        tmp_path = tmp.name
-
     try:
-        fichier_ia = client.files.upload(file=tmp_path)
-
-        # Attendre que le fichier audio soit actif sur les serveurs Google
-        while fichier_ia.state.name == "PROCESSING":
-            time.sleep(1)
-            fichier_ia = client.files.get(name=fichier_ia.name)
+        audio_bytes = await audio.read()
+        mime_type = audio.content_type or "audio/webm"
+        audio_part = types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
 
         reponse = None
         for tentative in range(3):
             try:
                 reponse = client.models.generate_content(
                     model="gemini-3.5-flash",
-                    contents=[fichier_ia, PROMPT_METIER]
+                    contents=[audio_part, PROMPT_METIER]
                 )
                 break
             except Exception as err:
-                if "503" in str(err) and tentative < 2:
+                if ("503" in str(err) or "400" in str(err)) and tentative < 2:
                     time.sleep(2)
                 else:
                     raise err
@@ -84,6 +77,3 @@ async def generer_rapport(audio: UploadFile = File(...)):
         return {"rapport": reponse.text}
     except Exception as e:
         return {"rapport": f"Erreur lors de la génération : {str(e)}"}
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
