@@ -54,7 +54,12 @@ async def generer_rapport(audio: UploadFile = File(...)):
 
     try:
         fichier_ia = client.files.upload(file=tmp_path)
-        
+
+        # Attendre que le fichier audio soit actif sur les serveurs Google
+        while fichier_ia.state.name == "PROCESSING":
+            time.sleep(1)
+            fichier_ia = client.files.get(name=fichier_ia.name)
+
         reponse = None
         for tentative in range(3):
             try:
