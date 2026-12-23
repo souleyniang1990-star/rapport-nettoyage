@@ -11,7 +11,7 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 PROMPT_METIER = """
 Tu es l'assistant opérationnel d'une société de nettoyage professionnel.
-Écoute attentivement cette note vocale en wolof (qui peut contenir des mots en français ou hassaniya/arabe courant).
+Écoute attentivement cette note vocale (qui peut être en wolof, en pulaar/peul, en français, en hassaniya/arabe courant, ou un mélange de ces langues).
 Comprends le contexte terrain et rédige un rapport d'intervention clair, professionnel et bien structuré en français.
 
 Utilise impérativement ce format :
