@@ -52,6 +52,15 @@ async def generer_rapport(audio: UploadFile = File(...)):
             model="gemini-3.5-flash-lite",
             contents=[fichier_ia, PROMPT_METIER]
         )
+               sheet_url = os.environ.get("GOOGLE_SHEET_URL")
+        if sheet_url:
+            try:
+                requests.post(sheet_url, json={"rapport": reponse.text}, timeout=5)
+            except Exception as e:
+                print("Erreur envoi Google Sheet :", e)
+
+        return {"rapport": reponse.text}
+
         return {"rapport": reponse.text}
     except Exception as e:
         return {"rapport": f"Erreur lors de la génération : {str(e)}"}
